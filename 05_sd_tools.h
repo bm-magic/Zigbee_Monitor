@@ -1,134 +1,241 @@
 #pragma once
-#ifndef STATS_H
-#define STATS_H
+#ifndef SD_TOOLS_H
+#define SD_TOOLS_H
 
 #include <Arduino.h>
 #include <SPI.h>
 #include <SD.h>
+#include <time.h>
+#include <stdio.h>
 #include <string.h>
 #include "01_common.h"
 #include "02_hardware.h"
 
-inline float tagesWirkungsgradSumme = 0.0f;
-inline int luefterMinutenHeute      = 0;
-inline float wirkungsgradGestern     = 0.0f;
-inline int luefterStundenGestern    = 0;
+// Schreibintervall: 10 Minuten = 600.000 ms
+constexpr unsigned long LOG_INTERVALL_MS = 600000UL;
+// Statistik-Intervall: 1 Minute = 60.000 ms
+constexpr unsigned long STATISTIK_INTERVALL_MS = 60000UL;
 
-inline void setStatsChipSelectInactive() {
-#ifdef TFT_CS
-  digitalWrite(TFT_CS, HIGH);
-#endif
-#ifdef T_CS
-  digitalWrite(T_CS, HIGH);
-#endif
-#ifdef SD_CS
-  digitalWrite(SD_CS, HIGH);
-#endif
+// Verweise auf bereits im Projekt definierte Variablen:
+extern float tagesWirkungsgradSumme;
+extern int   luefterMinutenHeute;
+
+// Noch nicht vorhandene Variablen hier definieren:
+inline float wirkungsgradGestern   = 0.0f;
+inline int   luefterStundenGestern = 0;
+
+inline unsigned long letzterLogMs        = 0;
+inline unsigned long letzteStatistikMs = 0;
+inline int           letzterTagYday    = -1;
+
+// Prototyp (Definition kommt aus deinem bestehenden Projekt-Code)
+String getAktuelleZeit();
+
+// Liefert Datum + Uhrzeit, sobald NTP/RTC gültig ist (sonst Fallback auf getAktuelleZeit())
+inline String getAktuellerZeitstempel(bool isoFormat = false) {
+  struct tm timeinfo;
+  if (getLocalTime(&timeinfo, 20) && (timeinfo.tm_year + 1900) >= 2024) {
+    char buf[24];
+    if (isoFormat) {
+      snprintf(buf, sizeof(buf), "%04d-%02d-%02d %02d:%02d",
+               timeinfo.tm_year + 1900,
+               timeinfo.tm_mon + 1,
+               timeinfo.tm_mday,
+               timeinfo.tm_hour,
+               timeinfo.tm_min);
+    } else {
+      snprintf(buf, sizeof(buf), "%02d.%02d.%04d %02d:%02d",
+               timeinfo.tm_mday,
+               timeinfo.tm_mon + 1,
+               timeinfo.tm_year + 1900,
+               timeinfo.tm_hour,
+               timeinfo.tm_min);
+    }
+    return String(buf);
+  }
+return String("Uhrzeit nicht verfuegbar");
 }
 
-inline void configureStatsChipSelectPins() {
-#ifdef TFT_CS
+inline void sdSetAllCsHigh() {
   pinMode(TFT_CS, OUTPUT);
-#endif
-#ifdef T_CS
+  digitalWrite(TFT_CS, HIGH);
   pinMode(T_CS, OUTPUT);
-#endif
-#ifdef SD_CS
+  digitalWrite(T_CS, HIGH);
   pinMode(SD_CS, OUTPUT);
-#endif
-  setStatsChipSelectInactive();
+  digitalWrite(SD_CS, HIGH);
 }
-
-inline bool initStatsSD() {
+inline bool initSD() {
+  delay(200);
   sdOk = false;
-  sdGroesseMb = 0;
-  snprintf(sdTestInfo, sizeof(sdTestInfo), "Init...");
 
-  configureStatsChipSelectPins();
+  sdSetAllCsHigh();
+
+  // Gemeinsamen SPI-Bus wie im funktionierenden Modular-Test setzen
   SPI.begin(TFT_SCK, TFT_MISO, TFT_MOSI, -1);
-  setStatsChipSelectInactive();
 
   if (!SD.begin(SD_CS, SPI, 1000000UL)) {
-    setStatsChipSelectInactive();
+    sdSetAllCsHigh();
     Serial.println("[SD] SD.begin() fehlgeschlagen.");
-    snprintf(sdTestInfo, sizeof(sdTestInfo), "SD Fehler");
     return false;
   }
 
   sdcard_type_t cardType = SD.cardType();
   if (cardType == CARD_NONE) {
-    setStatsChipSelectInactive();
+    sdSetAllCsHigh();
     Serial.println("[SD] Keine SD-Karte erkannt (CARD_NONE).");
-    snprintf(sdTestInfo, sizeof(sdTestInfo), "Keine Karte");
     return false;
   }
 
-  sdGroesseMb = static_cast<uint32_t>(SD.cardSize() / (1024ULL * 1024ULL));
+  uint64_t cardSizeMB = SD.cardSize() / (1024ULL * 1024ULL);
   sdOk = true;
-  setStatsChipSelectInactive();
+  sdSetAllCsHigh();
 
-  Serial.printf("[SD] OK | Groesse: %lu MB\n", static_cast<unsigned long>(sdGroesseMb));
-  snprintf(sdTestInfo, sizeof(sdTestInfo), "OK (%lu MB)", static_cast<unsigned long>(sdGroesseMb));
+  Serial.printf("[SD] OK | Groesse: %llu MB\n", cardSizeMB);
+
+  if (!SD.exists("/history.csv")) {
+    File file = SD.open("/history.csv", FILE_WRITE);
+    if (!file) {
+      sdSetAllCsHigh();
+      Serial.println("[SD] Fehler beim Anlegen von /history.csv");
+      return false;
+    }
+    file.println("Zeitstempel;T_innen;rF_innen;TP_innen;T_aussen;rF_aussen;TP_aussen;Luefter");
+    file.flush();
+    file.close();
+    sdSetAllCsHigh();
+    Serial.println("[SD] /history.csv mit Kopfzeile angelegt.");
+  }
+  // Kanal-CSV bei Bedarf mit Kopfzeile anlegen
+  if (!SD.exists("/Kanal.csv")) {
+
+    File kanalFile = SD.open("/Kanal.csv", FILE_WRITE);
+
+    if (!kanalFile) {
+      sdSetAllCsHigh();
+      Serial.println("[SD] Fehler beim Anlegen von /Kanal.csv");
+      return false;
+    }
+
+    kanalFile.print("Zeitstempel");
+
+    for (int kanal = 11; kanal <= 26; kanal++) {
+      kanalFile.printf(";K%d", kanal);
+    }
+
+    kanalFile.println();
+    kanalFile.flush();
+    kanalFile.close();
+
+    sdSetAllCsHigh();
+
+    Serial.println("[SD] /Kanal.csv mit Kopfzeile angelegt.");
+  }
+
   return true;
+ }
+// ==========================================
+// KANAL.CSV ÜBER USB AN DEN PC SENDEN
+// ==========================================
+
+inline void sendeKanalCSV() {
+
+  if (!sdOk) {
+    Serial.println("[CSV] SD-Karte nicht bereit.");
+    return;
+  }
+
+  File file = SD.open("/Kanal.csv", FILE_READ);
+
+  if (!file) {
+    Serial.println("[CSV] Kanal.csv nicht gefunden.");
+    return;
+  }
+
+  size_t groesse = file.size();
+
+  Serial.printf("CSV_BEGIN:%u\n", (unsigned)groesse);
+  Serial.flush();
+
+  uint8_t puffer[512];
+
+  while (file.available()) {
+    size_t gelesen = file.read(puffer, sizeof(puffer));
+
+    if (gelesen > 0) {
+      Serial.write(puffer, gelesen);
+    }
+  }
+
+  Serial.flush();
+  file.close();
+
+  Serial.println();
+  Serial.println("[CSV] Übertragung abgeschlossen.");
+}
+// ==========================================
+// KANALMESSUNG IN CSV SPEICHERN
+// ==========================================
+inline void logData(float ti, float hi, float tpi, float ta, float ha, float tpa, bool r) {
+  if (!sdOk) return;
+
+  sdSetAllCsHigh();
+
+  File file = SD.open("/history.csv", FILE_APPEND);
+  if (!file) {
+    sdSetAllCsHigh();
+    Serial.println("[SD] Fehler: /history.csv konnte nicht geöffnet werden.");
+    return;
+  }
+
+  // Datum + Uhrzeit in die CSV schreiben (z. B. 04.12.2026 02:13)
+  String entry = getAktuellerZeitstempel(false);
+  entry += ";" + String(ti, 1);
+  entry += ";" + String(hi, 0);
+  entry += ";" + String(tpi, 1);
+  entry += ";" + String(ta, 1);
+  entry += ";" + String(ha, 0);
+  entry += ";" + String(tpa, 1);
+  entry += ";" + String(r ? "AN" : "AUS");
+
+  file.println(entry);
+  file.flush();
+  file.close();
+  sdSetAllCsHigh();
+
+  Serial.print("[SD] Geschrieben: ");
+  Serial.println(entry);
 }
 
-inline bool testStatsSDReadWrite() {
-  if (!sdOk) {
-    Serial.println("[SD-RW] Abbruch: SD nicht initialisiert.");
-    return false;
+inline void pruefeTageswechsel() {
+  struct tm timeinfo;
+  if (!getLocalTime(&timeinfo, 20)) return;
+
+  if (letzterTagYday != -1 && timeinfo.tm_yday != letzterTagYday) {
+    wirkungsgradGestern = (luefterMinutenHeute > 0)
+                            ? (tagesWirkungsgradSumme / luefterMinutenHeute)
+                            : 0.0f;
+    luefterStundenGestern = luefterMinutenHeute / 60;
+
+    tagesWirkungsgradSumme = 0.0f;
+    luefterMinutenHeute     = 0;
+
+    Serial.printf("[STAT] Tageswechsel -> Gestern: %.2f g/m3, %d h\n",
+                  wirkungsgradGestern, luefterStundenGestern);
   }
+  letzterTagYday = timeinfo.tm_yday;
+}
 
-  const char *testPfad = "/sd_test.txt";
-  const char *schreibText = "ESP32-C6 SD Test OK\n";
+inline void updateStatistik(float potenzial, bool luefterStatus) {
+  pruefeTageswechsel();
 
-  setStatsChipSelectInactive();
+  if (millis() - letzteStatistikMs >= STATISTIK_INTERVALL_MS) {
+    letzteStatistikMs = millis();
 
-  File fWrite = SD.open(testPfad, FILE_WRITE);
-  if (!fWrite) {
-    setStatsChipSelectInactive();
-    Serial.println("[SD-RW] Fehler beim Oeffnen zum Schreiben.");
-    snprintf(sdTestInfo, sizeof(sdTestInfo), "Schreibfehler");
-    return false;
+    if (luefterStatus && potenzial > 0.0f) {
+      tagesWirkungsgradSumme += potenzial;
+      luefterMinutenHeute++;
+    }
   }
-
-  size_t written = fWrite.print(schreibText);
-  fWrite.close();
-  setStatsChipSelectInactive();
-
-  if (written == 0) {
-    Serial.println("[SD-RW] Keine Bytes geschrieben.");
-    snprintf(sdTestInfo, sizeof(sdTestInfo), "0 Bytes geschr.");
-    return false;
-  }
-
-  File fRead = SD.open(testPfad, FILE_READ);
-  if (!fRead) {
-    setStatsChipSelectInactive();
-    Serial.println("[SD-RW] Fehler beim Oeffnen zum Lesen.");
-    snprintf(sdTestInfo, sizeof(sdTestInfo), "Lesefehler");
-    return false;
-  }
-
-  char lesePuffer[64] = {0};
-  size_t len = fRead.readBytesUntil('\n', lesePuffer, sizeof(lesePuffer) - 1);
-  fRead.close();
-  setStatsChipSelectInactive();
-
-  lesePuffer[len] = '\0';
-  bool match = (strncmp(lesePuffer, "ESP32-C6 SD Test OK", 19) == 0);
-
-  Serial.printf("[SD-RW] Geschrieben: %u B | Gelesen: '%s' | Match: %s\n",
-                static_cast<unsigned int>(written),
-                lesePuffer,
-                match ? "JA" : "NEIN");
-
-  if (match) {
-    snprintf(sdTestInfo, sizeof(sdTestInfo), "RW OK (%lu MB)", static_cast<unsigned long>(sdGroesseMb));
-  } else {
-    snprintf(sdTestInfo, sizeof(sdTestInfo), "Daten-Mismatch");
-  }
-
-  return match;
 }
 
 #endif // SD_TOOLS_H
