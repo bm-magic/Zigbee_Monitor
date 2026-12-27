@@ -8,29 +8,30 @@
 #include "ezbee/zdo/zdo_bind_mgmt.h"
 #include "ezbee/zdo/zdo_dev_srv_disc.h"
 
-
-
 #ifndef ZIGBEE_MODE_ZCZR
 #error "Bitte Zigbee Mode ZCZR einstellen!"
 #endif
 
 #include "01_common.h"
 #include "02_hardware.h"
+#include "03_calc.h"
 
 LGFX lcd;
 
 #include "04_sensor.h"
 #include "05_sd_tools.h"
-#include "06_graphics.h"
-#include "07_touch.h"
 
 #include "11_zig_coor.h"
-#include "13_zig_plug.h"
-#include "12_zig_dev.h"
+#include "12_zig_rout.h"
+#include "13_zig_dev.h"
+
+#include "06_graphics.h"
+#include "07_touch.h"
 
 // ==========================================
 // GEMEINSAMER ZIGBEE-CALLBACK
 // ==========================================
+
 static uint32_t pairingEnde = 0;
 static void gemeinsamerZclCallback(
     ezb_zcl_core_action_callback_id_t callback_id,
@@ -67,14 +68,13 @@ void setup() {
   initSensor();
 
   // SD-Karte
-  initStatsSD();
-  testStatsSDReadWrite();
+  initSD();
 
-// Display und Touch
-drawInitScreen();
-drawSDStatus();
-drawBottomButtons();
-initTouch();
+  // Display und Touch
+  drawInitScreen();
+  drawSDStatus();
+  drawBottomButtons();
+  initTouch();
 
   // I2C-Sensoren
   scanI2CBus();
@@ -168,7 +168,14 @@ initTouch();
    -------------------------------------------------- */
 
 void loop() {
+  // CSV-Datei auf Anforderung an den PC senden
+  if (Serial.available() > 0) {
+    char befehl = Serial.read();
 
+    if (befehl == 'K') {
+      sendeKanalCSV();
+    }
+  }
 
   // -----------------------------------------------
   // TOUCH UND DISPLAY
@@ -181,122 +188,156 @@ void loop() {
     //Serial.println("[ALIVE] ESP32 laeuft");
   }
 
+// Statusabfrage nach Tastendruck vorbereiten
+static bool statusAbfrageNachTastendruck = false;
+static uint32_t statusAbfrageZeit = 0;
+
 //  updateHeartbeat(); // grüner Punkt, als Lebenszeichen
+updateTouch();
 
-  updateTouch();
+// Touch-Bedienung: nur einmal pro Fingertipp
+static bool touchVorher = false;
 
-  // Touch-Bedienung: nur einmal pro Fingertipp
-  static bool touchVorher = false;
+if (touchGedrueckt && !touchVorher) {
+  // Zurueck von der Kanalscan-Seite
+  if (currentPage == KANALSCAN_PAGE &&
+      touchX >= 10 && touchX <= 115 &&
+      touchY >= 282 && touchY <= 314) {
 
-  if (touchGedrueckt && !touchVorher) {
+    Serial.println("[KANALSCAN] Zurueck zur Zigbee-Seite");
+    showPage(ZIGBEE_PAGE);
+  }
 
-    // Pairing-Taste links auf der Hauptseite
-    if (currentPage == 0 &&
-        touchX >= 5 && touchX <= 77 &&
-        touchY >= 282 && touchY <= 314) {
+  else
+  // =====================================
+  // NAVIGATION: LOCAL / MENU / DATEN
+  // =====================================
 
-Serial.println("[PAIRING] Netzwerk wird geoeffnet");
-Zigbee.openNetwork(PERMIT_JOIN_SEC);
+  if (currentPage != KANALSCAN_PAGE &&
+      touchY >= 282 && touchY <= 314) {
 
-pairingAktiv = true;
-pairingEnde = millis() + (uint32_t)PERMIT_JOIN_SEC * 1000UL;
-
-drawPairingButton(true);
+    // LOCAL
+    if (touchX >= 5 && touchX <= 77) {
+      showPage(LOCAL_PAGE);
     }
 
-    // Kanal-Scan-Taste in der Mitte
-    else if (currentPage == 0 &&
-             touchX >= 84 && touchX <= 156 &&
-             touchY >= 282 && touchY <= 314) {
+    // MITTLERER BUTTON
+    else if (touchX >= 84 && touchX <= 156) {
 
-      Serial.println("[KANALSCAN] Taste gedrueckt");
-
-      showPage(3);
-      starteFunkkanalMessung();
+      if (currentPage == LOCAL_PAGE) {
+        showPage(ZIGBEE_PAGE);
+      }
+      else if (currentPage == ZIGBEE_PAGE) {
+        showPage(WLAN_PAGE);
+      }
     }
 
-    // Plug-Taste rechts auf der Hauptseite
-    else if (currentPage == 0 &&
-             touchX >= 163 && touchX <= 235 &&
-             touchY >= 282 && touchY <= 314) {
+    // DATEN
+    else if (touchX >= 163 && touchX <= 235) {
+      showPage(DATEN_PAGE);
+    }
+  }
+  // =====================================
+  // KANALSCAN-TASTE
+  // =====================================
+else if (currentPage == ZIGBEE_PAGE &&
+         touchX >= 165 && touchX <= 230 &&
+         touchY >= 235 && touchY <= 267) {
 
-      showPage(2);
+    Serial.println("[KANALSCAN] Taste gedrueckt");
+
+    showPage(KANALSCAN_PAGE);
+    starteFunkkanalMessung();
+}
+
+  // =====================================
+  // EIN/AUS-TASTE – sofortige Rückmeldung
+  // =====================================
+  else if (currentPage == ZIGBEE_PAGE &&
+           touchX >= 87 && touchX <= 152 &&
+           touchY >= 235 && touchY <= 267) {
+
+    // Anfangszustand einmal übernehmen
+    if (!plugButtonStatusInitialisiert) {
+      plugButtonSofortStatus =
+          plugStatusBekannt ? plugLetzterStatus : false;
+
+      plugButtonStatusInitialisiert = true;
     }
 
-    // EIN-Taste
-    else if (currentPage == 2 &&
-             touchX >= 10 && touchX <= 115 &&
-             touchY >= 100 && touchY <= 150) {
+    // Sofort umschalten
+    plugButtonSofortStatus = !plugButtonSofortStatus;
+
+    if (plugButtonSofortStatus) {
 
       Serial.println("[PLUG] EIN gedrueckt");
       plugEinschalten();
-    }
+      statusAbfrageNachTastendruck = true;
+      statusAbfrageZeit = millis() + 500;
 
-    // AUS-Taste
-    else if (currentPage == 2 &&
-             touchX >= 125 && touchX <= 230 &&
-             touchY >= 100 && touchY <= 150) {
+    } else {
 
       Serial.println("[PLUG] AUS gedrueckt");
       plugAusschalten();
+      statusAbfrageNachTastendruck = true;
+      statusAbfrageZeit = millis() + 500;
     }
 
-    // Zurueck-Taste auf der Plug-Seite
-    else if (currentPage == 2 &&
-             touchX >= 10 && touchX <= 115 &&
-             touchY >= 282 && touchY <= 314) {
-
-      showPage(0);
-    }
-
-    // Zurueck-Taste auf der Kanalscan-Seite
-    else if (currentPage == 3 &&
-             touchX >= 10 && touchX <= 115 &&
-             touchY >= 282 && touchY <= 314) {
-
-      showPage(0);
-    }
-  }
-
-touchVorher = touchGedrueckt;
-
-if (pairingAktiv &&
-    (int32_t)(millis() - pairingEnde) >= 0) {
-
-  pairingAktiv = false;
-
-  Serial.println("[PAIRING] Zeit abgelaufen");
-
-  if (currentPage == 0) {
-    drawPairingButton(false);
+    // Button sofort neu zeichnen
+    drawPlugMesswerteAktualisieren();
   }
 }
 
-drawTouchMarker(
-    touchX,
-    touchY,
-    touchGedrueckt
-);
+    // Aktuellen Touch-Zustand bei jedem Schleifendurchlauf merken
+    touchVorher = touchGedrueckt;
+// Statusabfrage nach Tastendruck ausführen
+if (statusAbfrageNachTastendruck &&
+    (int32_t)(millis() - statusAbfrageZeit) >= 0) {
 
-  // Fertige Kanalmessung anzeigen
-  if (kanalScanFertig && currentPage == 3) {
-    drawKanalScanErgebnisse();
-  }
-static uint16_t letzteLeistung = 65535;
+  statusAbfrageNachTastendruck = false;
 
-if (currentPage == 2 &&
-    plugMesswerteVorhanden &&
-    plugLeistung != letzteLeistung) {
+  Serial.println("[PLUG] Statusabfrage nach Tastendruck");
+  plugStatusAbfragen();
+}
+// Tatsächliche LED-Anzeige nach Zigbee-Statusantwort aktualisieren
+if (plugAnzeigeAktualisierungAusstehend &&
+    currentPage == ZIGBEE_PAGE) {
 
-  letzteLeistung = plugLeistung;
+  plugAnzeigeAktualisierungAusstehend = false;
+
+  drawPlugMesswerteAktualisieren();
+}
+// Steckdosen-Funkwerte im Display aktualisieren
+if (plugFunkwerteAktualisierungAusstehend &&
+    currentPage == ZIGBEE_PAGE) {
+
+  plugFunkwerteAktualisierungAusstehend = false;
+
   drawPlugMesswerte();
 }
 
+// Alter des letzten Sensorwertes regelmäßig aktualisieren
+static uint32_t letzteZeitAnzeige = 0;
+
+if (currentPage == ZIGBEE_PAGE &&
+    millis() - letzteZeitAnzeige >= 10000) {
+
+  letzteZeitAnzeige = millis();
+
+  // Sensoranzeige einschließlich Funkwerte und Zeit erneuern
+  drawZigbeeSensorValues();
+}
+// Fertige Kanalmessung ausgeben und anzeigen
+if (kanalScanFertig) {
   zeigeFunkkanalErgebnisse();
 
-  // -----------------------------------------------
-  // LOKALE SENSOREN UND DISPLAY AKTUALISIEREN
-  // -----------------------------------------------
+  if (currentPage == KANALSCAN_PAGE) {
+    drawKanalScanErgebnisse();
+  }
+}
+// -----------------------------------------------
+// LOKALE SENSOREN UND DISPLAY AKTUALISIEREN
+// -----------------------------------------------
 
   static uint32_t lastSensorDraw = 0;
 
@@ -420,7 +461,19 @@ if (plugMessung2Geplant &&
     Serial.println("[POWER] Starte erste Leistungsmessung...");
     plugWirkleistungAbfragen();
   }
+
+  // -----------------------------------------------
+  // EIN/AUS-STATUS ALLE 3 SEKUNDEN ABFRAGEN
+  // -----------------------------------------------
+
+  static uint32_t letzteStatusAbfrage = 0;
+
+  if (plugBereit &&
+      (uint32_t)(millis() - letzteStatusAbfrage) >= 10000) {
+
+    letzteStatusAbfrage = millis();
+    plugStatusAbfragen();
+  }
 }
 
 // ---EOF ---ZIGBEE_PLUG_TEST_INO
-
