@@ -1,0 +1,7 @@
+lqi: %d
+lqi: %d, rssi: %d dBm
+---------------------------------
+ind->security_status, ind->lqi
+ind->security_status, ind->lqi, ind->rssi
+---------------------------------------
+

@@ -1,0 +1,110 @@
+bohu@fuji-w:~$ diff -u \
+~/.arduino15/packages/esp32/hardware/esp32/4.0.0/libraries/Zigbee/src/ZigbeeHandlers.cpp.backup \
+~/.arduino15/packages/esp32/hardware/esp32/4.0.0/libraries/Zigbee/src/ZigbeeHandlers.cpp
+--- /home/bohu/.arduino15/packages/esp32/hardware/esp32/4.0.0/libraries/Zigbee/src/ZigbeeHandlers.cpp.backup	2026-12-08 02:22:04.254033538 +0100
++++ /home/bohu/.arduino15/packages/esp32/hardware/esp32/4.0.0/libraries/Zigbee/src/ZigbeeHandlers.cpp	2026-12-22 17:16:16.258554136 +0100
+@@ -134,11 +134,24 @@
+ static esp_err_t zb_ota_upgrade_query_image_resp_handler(ezb_zcl_ota_upgrade_query_next_image_rsp_message_t *message);
+ static esp_err_t zb_manuf_spec_command_handler(const ezb_zcl_manuf_spec_cmd_message_t *message);
+ 
++// Zusaetzlicher Benutzer-Callback fuer Messwertantworten
++static ezb_zcl_core_action_callback_t s_user_zcl_action_handler = nullptr;
++
++void zigbee_set_user_zcl_action_handler(ezb_zcl_core_action_callback_t handler) {
++  s_user_zcl_action_handler = handler;
++}
++
+ // Zigbee ZCL core action handler.
+ // Status is communicated back to the stack via message->out.result (left at its default here except
+ // where a handler explicitly rejects, e.g. the OTA query-image response). The internal esp_err_t
+ // returns below are kept only for local control flow/logging.
+ static void zb_action_handler(ezb_zcl_core_action_callback_id_t callback_id, void *message) {
++  if (callback_id == EZB_ZCL_CORE_READ_ATTR_RSP_CB_ID) {
++    Serial.printf(
++      "[POWER-STACK] Leseantwort angekommen | Benutzer-Callback: %s\n",
++      s_user_zcl_action_handler ? "JA" : "NEIN"
++    );
++  }
+   switch (callback_id) {
+     case EZB_ZCL_CORE_SET_ATTR_VALUE_CB_ID:    zb_attribute_set_handler((ezb_zcl_set_attr_value_message_t *)message); break;
+     case EZB_ZCL_CORE_REPORT_ATTR_CB_ID:       zb_attribute_reporting_handler((ezb_zcl_cmd_report_attr_message_t *)message); break;
+@@ -180,6 +193,77 @@
+     case EZB_ZCL_CORE_MANUF_SPEC_CMD_CB_ID:     zb_manuf_spec_command_handler((ezb_zcl_manuf_spec_cmd_message_t *)message); break;
+     default:                                    log_w("Receive unhandled Zigbee action(0x%x) callback", (unsigned int)callback_id); break;
+   }
++
++// Messwert- und Reporting-Antworten zusaetzlich weiterleiten
++if (s_user_zcl_action_handler &&
++    (callback_id == EZB_ZCL_CORE_READ_ATTR_RSP_CB_ID ||
++     callback_id == EZB_ZCL_CORE_REPORT_ATTR_CB_ID ||
++     callback_id == EZB_ZCL_CORE_CONFIG_REPORT_RSP_CB_ID ||
++     callback_id == EZB_ZCL_CORE_READ_REPORT_CONFIG_RSP_CB_ID)) {
++
++  if (callback_id == EZB_ZCL_CORE_READ_ATTR_RSP_CB_ID &&
++      message != nullptr) {
++
++    auto *antwort =
++      (ezb_zcl_cmd_read_attr_rsp_message_t *)message;
++
++    Serial.printf(
++      "[POWER-STACK] Weiterleitung | Cluster: 0x%04X | Status: %u\n",
++      antwort->info.cluster_id,
++      antwort->info.status
++    );
++
++    if (antwort->in.header != nullptr) {
++      Serial.printf(
++        "[POWER-STACK] Absender: Modus %u | Adresse 0x%04X | Endpunkt %u\n",
++        (unsigned)antwort->in.header->src_addr.addr_mode,
++        antwort->in.header->src_addr.u.short_addr,
++        antwort->in.header->src_ep
++      );
++    }
++  }
++
++if (callback_id == EZB_ZCL_CORE_READ_ATTR_RSP_CB_ID &&
++    message != nullptr) {
++
++  auto *antwort =
++    (ezb_zcl_cmd_read_attr_rsp_message_t *)message;
++
++  auto *attribut = antwort->in.variables;
++
++  while (attribut != nullptr) {
++    Serial.printf(
++      "[POWER-ATTR] ID: 0x%04X | Status: %u | Typ: 0x%02X\n",
++      attribut->attr_id,
++      attribut->status,
++      attribut->attr_type
++    );
++
++if (attribut->status == EZB_ZCL_STATUS_SUCCESS &&
++    attribut->attr_type == 0x21 &&
++    attribut->attr_value != nullptr) {
++
++  uint16_t rohwert = 0;
++
++  memcpy(&rohwert, attribut->attr_value, sizeof(rohwert));
++
++  if (attribut->attr_id == 0x0505) {
++    Serial.printf("[POWER] Spannung Rohwert: %u\n", rohwert);
++  }
++  else if (attribut->attr_id == 0x0508) {
++    Serial.printf("[POWER] Strom Rohwert: %u\n", rohwert);
++  }
++  else if (attribut->attr_id == 0x050B) {
++    Serial.printf("[POWER] Wirkleistung Rohwert: %u\n", rohwert);
++  }
++}
++
++    attribut = attribut->next;
++  }
++}
++  Serial.println("[POWER-STACK] Rufe Benutzer-Callback auf.");
++  s_user_zcl_action_handler(callback_id, message);
++}
+ }
+ 
+ static esp_err_t zb_attribute_set_handler(const ezb_zcl_set_attr_value_message_t *message) {
+bohu@fuji-w:~$ 
+
