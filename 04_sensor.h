@@ -13,14 +13,6 @@
 inline Adafruit_SHT4x  sht4Sensor;
 inline Adafruit_BME680 bmeSensor;
 
-inline float berechneTaupunkt(float tempC, float humPct) {
-  if (humPct <= 0.0f || humPct > 100.0f) return 0.0f;
-  const float a = 17.27f;
-  const float b = 237.7f;
-  float alpha = ((a * tempC) / (b + tempC)) + logf(humPct / 100.0f);
-  return (b * alpha) / (a - alpha);
-}
-
 inline void initSensor() {
   Wire.begin(SDA_PIN, SCL_PIN, 100000UL);
   Serial.printf("[I2C] Bus gestartet (SDA=%d, SCL=%d)\n", SDA_PIN, SCL_PIN);
