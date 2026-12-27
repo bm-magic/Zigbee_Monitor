@@ -5,6 +5,18 @@
 
 #include <Arduino.h>
 
+// --- ANZEIGESEITEN ---
+// --- ANZEIGESEITEN ---
+enum AnzeigeSeite {
+  LOCAL_PAGE,       // 0 – lokale Sensoren und Uhr
+  ZIGBEE_PAGE,      // 1 – Zigbee-Sensor und Steckdose
+  KANALSCAN_PAGE,   // 2 – Kanalscan
+  WLAN_PAGE,        // 3 – WLAN (später)
+  DATEN_PAGE        // 4 – Daten und SD-Karte
+};
+
+inline AnzeigeSeite currentPage = LOCAL_PAGE;
+
 // --- I2C ADRESSEN ---
 constexpr uint8_t ADDR_SHT40  = 0x44;
 constexpr uint8_t ADDR_BME680 = 0x77;
@@ -42,6 +54,10 @@ inline bool zigSensorOk  = false;
 inline bool sdOk          = false;
 inline uint32_t sdGroesseMb = 0;
 inline char sdTestInfo[36]  = "Nicht getestet";
+
+// --- SOFORTANZEIGE EIN/AUS-BUTTON ---
+inline bool plugButtonSofortStatus = false;
+inline bool plugButtonStatusInitialisiert = false;
 
 #endif // COMMON_H
 
