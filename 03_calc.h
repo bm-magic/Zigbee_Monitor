@@ -6,6 +6,10 @@
 #include <math.h>
 #include "01_common.h"
 
+// --- MANUELLE ERSATZ-UHRZEIT ---
+inline int manuelleStunde = 12;
+inline int manuelleMinute = 0;
+
 // --- 1. PHYSIK & MATHEMATIK ---
 
 // Taupunkt-Berechnung
@@ -66,5 +70,42 @@ inline String getSystemUptimeFormatted() {
   }
   return String(puffer);
 }
+// --- PAIRING-RESTZEIT ---
 
+inline uint32_t berechnePairingRestzeit(
+    bool aktiv,
+    uint32_t endzeit
+) {
+  if (!aktiv) return 0;
+
+  int32_t rest = (int32_t)(endzeit - millis());
+
+  if (rest <= 0) return 0;
+
+  return (uint32_t)((rest + 999) / 1000);
+}
+// --- ZIGBEE LANGZEIT-KANALMESSUNG ---
+
+inline void berechneKanalMittelwerte(
+    const int8_t messwerte[],
+    const bool gemessen[],
+    int16_t mittelwerte[],
+    uint32_t &messzaehler
+) {
+  messzaehler++;
+
+  for (int i = 0; i < 16; i++) {
+
+    if (gemessen[i]) {
+
+      if (messzaehler == 1) {
+        mittelwerte[i] = messwerte[i];
+      }
+      else {
+        mittelwerte[i] =
+            (mittelwerte[i] + messwerte[i]) / 2;
+      }
+    }
+  }
+}
 #endif // CALC_H
