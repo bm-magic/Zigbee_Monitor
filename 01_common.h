@@ -59,5 +59,12 @@ inline char sdTestInfo[36]  = "Nicht getestet";
 inline bool plugButtonSofortStatus = false;
 inline bool plugButtonStatusInitialisiert = false;
 
+// --- ZIGBEE LANGZEIT-KANALMESSUNG ---
+
+inline int8_t kanalEnergie[16] = {0};
+inline bool kanalGemessen[16] = {false};
+
+inline uint32_t kanalMessungen = 0;
+inline int16_t kanalEnergieMittelwert[16] = {0};
 #endif // COMMON_H
 
