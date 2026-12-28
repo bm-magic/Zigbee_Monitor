@@ -11,24 +11,43 @@
   ESP32-C6 / Arduino-ESP32 Core 4.0.0
 */
 
+// ==================================================
+// 1. KONFIGURATION
+// ==================================================
+
 #define GATEWAY_ENDPOINT 10
 #define ZB_CHANNEL       12
 #define PERMIT_JOIN_SEC  180
 #define ERASE_NVS_ONCE   false
 
+// IEEE-Adresse des Außensensors
+static const uint8_t SENSOR_IEEE_ADDRESS[8] = {
+  0x61, 0x37, 0x32, 0x8D,
+  0x1E, 0x38, 0xC1, 0xA4
+};
+
+// IEEE-Adresse der Steckdose
+static const uint8_t COORD_PLUG_IEEE_ADDRESS[8] = {
+  0xA3, 0x97, 0x1B, 0x60,
+  0x2B, 0xD5, 0xB3, 0x70
+};
+
+// Vom Sensor-Modul bereitgestellt
 extern volatile uint16_t sensorAddress;
 extern ezb_extaddr_t sensorIeeeAddress;
 
-// IEEE-Adresse des Coordinators
-static ezb_extaddr_t coordinatorIeeeAddress = {};
+// ==================================================
+// 2. COORDINATOR
+// ==================================================
 
+static ezb_extaddr_t coordinatorIeeeAddress = {};
 
 class ZigbeeGatewayMitOnOff : public ZigbeeGateway {
 public:
+
   ZigbeeGatewayMitOnOff(uint8_t endpoint)
     : ZigbeeGateway(endpoint) {
 
-    // On/Off-Client
     ezb_af_endpoint_add_cluster_desc(
       _ep_desc,
       ezb_zcl_on_off_create_cluster_desc(
@@ -37,7 +56,6 @@ public:
       )
     );
 
-    // Electrical Measurement-Client
     ezb_af_endpoint_add_cluster_desc(
       _ep_desc,
       ezb_zcl_electrical_measurement_create_cluster_desc(
@@ -46,7 +64,6 @@ public:
       )
     );
 
-    // Metering-Client
     ezb_af_endpoint_add_cluster_desc(
       _ep_desc,
       ezb_zcl_metering_create_cluster_desc(
@@ -65,20 +82,21 @@ public:
 };
 
 ZigbeeGatewayMitOnOff zbGateway(GATEWAY_ENDPOINT);
-// Funkwerte unserer Steckdose
+
+// ==================================================
+// 3. FUNKWERT-ANZEIGEN DER GERÄTE
+// ==================================================
+
 volatile uint16_t plugLQI = 0;
 volatile int8_t plugRSSI = 0;
 volatile bool plugFunkwerteVorhanden = false;
 volatile bool plugFunkwerteAktualisierungAusstehend = false;
-static volatile bool plugFunkAnzeigeAktualisieren = false;
-/* Die eigentliche Funktion steht in zig_dev.h,
-   nachdem die Sensoradresse bekannt ist. */
+
 static bool bindSensorCluster(uint16_t sensorAddress, uint16_t cluster);
 
-
-/* --------------------------------------------------
-   Rueckmeldung auf eine Bind-Anfrage
-   -------------------------------------------------- */
+// ==================================================
+// 4. BIND-RÜCKMELDUNG
+// ==================================================
 
 static void bindResponseCallback(
     const ezb_zdp_bind_req_result_t *result,
@@ -119,34 +137,48 @@ static void bindResponseCallback(
   }
 }
 
+// ==================================================
+// 5. ZIGBEE-NACHBARTABELLE
+// ==================================================
+
 inline void zeigeZigbeeNachbarn() {
+
   ezb_nwk_info_iterator_t iterator = EZB_NWK_INFO_ITERATOR_INIT;
   ezb_nwk_neighbor_info_t nachbar;
 
   Serial.println("\n[ZIGBEE] Nachbartabelle:");
 
+  bool sensorGefunden = false;
+
   while (ezb_nwk_get_next_neighbor(&iterator, &nachbar) == EZB_ERR_NONE) {
+
+    bool istUnserSensor = true;
+
+    for (int i = 0; i < 8; i++) {
+      if (nachbar.ieee_addr.u8[i] != SENSOR_IEEE_ADDRESS[i]) {
+        istUnserSensor = false;
+        break;
+      }
+    }
+
+    bool istUnserPlug = true;
+
+    for (int i = 0; i < 8; i++) {
+      if (nachbar.ieee_addr.u8[i] != COORD_PLUG_IEEE_ADDRESS[i]) {
+        istUnserPlug = false;
+        break;
+      }
+    }
 
     Serial.printf(
       "[LQI] Kurz: 0x%04X | IEEE: ",
       nachbar.short_addr
     );
 
-bool istUnserSensor = (nachbar.short_addr == sensorAddress);
-
-for (int i = 0; i < 8; i++) {
-const uint8_t sensorMac[8] = {
-  0x61, 0x37, 0x32, 0x8D,
-  0x1E, 0x38, 0xC1, 0xA4
-};
-
-uint8_t adresse = istUnserSensor
-    ? sensorMac[i]
-    : nachbar.ieee_addr.u8[i];
-
-  Serial.printf("%02X", adresse);
-  if (i < 7) Serial.print(":");
-}
+    for (int i = 0; i < 8; i++) {
+      Serial.printf("%02X", nachbar.ieee_addr.u8[i]);
+      if (i < 7) Serial.print(":");
+    }
 
     Serial.printf(
       " | Typ: %u | LQI: %u | RSSI: %d dBm\n",
@@ -155,108 +187,50 @@ uint8_t adresse = istUnserSensor
       nachbar.rssi
     );
 
-    // Außensensor anhand seiner festen IEEE-Adresse erkennen
-    const uint8_t sensorMac[8] = {
-      0x61, 0x37, 0x32, 0x8D,
-      0x1E, 0x38, 0xC1, 0xA4
-    };
-
+    // Außensensor übernehmen
     if (istUnserSensor) {
+
+      sensorGefunden = true;
+
       Zigbee.sensorLQI = nachbar.lqi;
       Zigbee.sensorRSSI = nachbar.rssi;
       Zigbee.sensorFunkwerteVorhanden = true;
       Zigbee.sensorEmpfangszeit = millis();
-
-      Serial.printf(
-        "[SENSOR-FUNK] Übernommen: LQI %u | RSSI %d dBm\n",
-        Zigbee.sensorLQI,
-        Zigbee.sensorRSSI
-      );
     }
 
-    // Steckdose anhand ihrer festen IEEE-Adresse erkennen
-    const uint8_t plugMac[8] = {
-      0xA3, 0x97, 0x1B, 0x60,
-      0x2B, 0xD5, 0xB3, 0x70
-    };
-
-    bool istUnserPlug = true;
-
-    for (int i = 0; i < 8; i++) {
-      if (nachbar.ieee_addr.u8[i] != plugMac[i]) {
-        istUnserPlug = false;
-        break;
-      }
-    }
-
+    // Steckdose übernehmen
     if (istUnserPlug && nachbar.lqi > 0) {
+
       plugLQI = nachbar.lqi;
       plugRSSI = nachbar.rssi;
       plugFunkwerteVorhanden = true;
       plugFunkwerteAktualisierungAusstehend = true;
-
-      Serial.printf(
-        "[PLUG-FUNK] Übernommen: LQI %u | RSSI %d dBm\n",
-        plugLQI,
-        plugRSSI
-      );
     }
-  } // Ende while
-
-
-  // Außensensor als eigene Gerätezeile anzeigen
-  const uint8_t sensorMac[8] = {
-    0x61, 0x37, 0x32, 0x8D,
-    0x1E, 0x38, 0xC1, 0xA4
-  };
-
-  if (sensorAddress != 0xFFFF) {
-    Serial.printf(
-      "[LQI] Kurz: 0x%04X | IEEE: ",
-      (unsigned int)sensorAddress
-    );
-
-    for (int i = 0; i < 8; i++) {
-      Serial.printf("%02X", sensorMac[i]);
-      if (i < 7) Serial.print(":");
-    }
-
-    if (Zigbee.sensorFunkwerteVorhanden) {
-      Serial.printf(
-        " | Typ: 2 | LQI: %u | RSSI: %d dBm\n",
-        Zigbee.sensorLQI,
-        Zigbee.sensorRSSI
-      );
-    } else {
-      Serial.println(" | Typ: 2 | LQI: -- | RSSI: --");
-    }
-  } else {
-    Serial.println("[SENSOR] Noch nicht angelernt.");
   }
-} // Ende zeigeZigbeeNachbarn()
+}
 
-// --- Steckdose in der Nachbartabelle suchen ---
+// ==================================================
+// 6. STECKDOSE IN DER NACHBARTABELLE SUCHEN
+// ==================================================
 
 inline bool findePlugInNachbartabelle(uint16_t &kurzadresse) {
-  const uint8_t plugIeee[8] = {
-    0xA3, 0x97, 0x1B, 0x60,
-    0x2B, 0xD5, 0xB3, 0x70
-  };
 
   ezb_nwk_info_iterator_t iterator = EZB_NWK_INFO_ITERATOR_INIT;
   ezb_nwk_neighbor_info_t nachbar;
 
   while (ezb_nwk_get_next_neighbor(&iterator, &nachbar) == EZB_ERR_NONE) {
+
     bool passt = true;
 
     for (int i = 0; i < 8; i++) {
-      if (nachbar.ieee_addr.u8[i] != plugIeee[i]) {
+      if (nachbar.ieee_addr.u8[i] != COORD_PLUG_IEEE_ADDRESS[i]) {
         passt = false;
         break;
       }
     }
 
     if (passt) {
+
       kurzadresse = nachbar.short_addr;
 
       Serial.printf(
@@ -272,25 +246,19 @@ inline bool findePlugInNachbartabelle(uint16_t &kurzadresse) {
   return false;
 }
 
-// --- Energiescan: Messwerte der Kanaele 11 bis 26 ---
+// ==================================================
+// 7. ZIGBEE-KANALSCAN
+// ==================================================
 
 volatile bool kanalScanLaeuft = false;
 volatile bool kanalScanFertig = false;
 
-int8_t kanalEnergie[16];
-bool kanalGemessen[16] = {false};
-
-// --- Langzeitbeobachtung der Zigbee-Kanaele ---
-
-int32_t kanalEnergieSumme[16] = {0};
-uint32_t kanalMessungen = 0;
-int16_t kanalEnergieMittelwert[16] = {0};
-// --- Rueckruf fuer den Energiescan ---
-
+// Rückruf des Energiescans
 inline void kanalScanCallback(
   ezb_nwk_ed_scan_result_t *result,
   void *user_ctx
 ) {
+
   if (result == nullptr) {
     kanalScanLaeuft = false;
     kanalScanFertig = true;
@@ -307,10 +275,9 @@ inline void kanalScanCallback(
   }
 }
 
-
-// --- Energiescan starten ---
-
+// Energiescan starten
 inline void starteFunkkanalMessung() {
+
   if (!Zigbee.started()) {
     Serial.println("[KANALSCAN] Zigbee ist nicht gestartet!");
     return;
@@ -330,6 +297,7 @@ inline void starteFunkkanalMessung() {
   kanalScanLaeuft = true;
 
   ezb_nwk_scan_req_t req = {};
+
   req.scan_type = EZB_NWK_SCAN_TYPE_ED;
   req.scan_duration = 3;
   req.scan_channels = 0x07FFF800;
@@ -337,7 +305,9 @@ inline void starteFunkkanalMessung() {
   req.user_ctx = nullptr;
 
   if (!esp_zigbee_lock_acquire(portMAX_DELAY)) {
+
     kanalScanLaeuft = false;
+
     Serial.println("[KANALSCAN] Zigbee-Sperre fehlgeschlagen!");
     return;
   }
@@ -347,70 +317,44 @@ inline void starteFunkkanalMessung() {
   esp_zigbee_lock_release();
 
   if (ret != EZB_ERR_NONE) {
+
     kanalScanLaeuft = false;
+
     Serial.printf("[KANALSCAN] Startfehler: 0x%X\n", ret);
     return;
   }
 
   Serial.println("[KANALSCAN] Energiemessung gestartet.");
 }
-// ==========================================
-// KANALMESSUNG IN CSV SPEICHERN
-// ==========================================
 
-inline void speichereKanalMessung() {
-
-  if (!sdOk) {
-    Serial.println("[CSV] SD nicht bereit.");
-    return;
-  }
-
-  File file = SD.open("/Kanal.csv", FILE_APPEND);
-
-  if (!file) {
-    Serial.println("[CSV] Fehler beim Schreiben.");
-    return;
-  }
-
-  file.print(getAktuellerZeitstempel(false));
-
-  for (int i = 0; i < 16; i++) {
-    file.print(";");
-
-    if (kanalGemessen[i]) {
-      file.print(kanalEnergie[i]);
-    } else {
-      file.print("--");
-    }
-  }
-
-  file.println();
-  file.flush();
-  file.close();
-
-  Serial.println("[CSV] Kanalmessung gespeichert.");
-}
-
-// --- Messergebnisse ausgeben ---
+// ==================================================
+// 8. KANALMESSERGEBNISSE AUSWERTEN UND AUSGEBEN
+// ==================================================
 
 inline void zeigeFunkkanalErgebnisse() {
+
   if (!kanalScanFertig) {
     return;
   }
 
+  // Berechnung liegt in 03_calc.h
   berechneKanalMittelwerte(
-      kanalEnergie,
-      kanalGemessen,
-      kanalEnergieMittelwert,
-      kanalMessungen
+    kanalEnergie,
+    kanalGemessen,
+    kanalEnergieMittelwert,
+    kanalMessungen
   );
+
+  // Speicherung liegt in 05_sd_tools.h
   speichereKanalMessung();
 
   kanalScanFertig = false;
+
   Serial.println();
   Serial.println("===== ZIGBEE KANALMESSUNG =====");
 
   for (int i = 0; i < 16; i++) {
+
     if (kanalGemessen[i]) {
       Serial.printf(
         "Kanal %2d: %4d dBm\n",
@@ -425,19 +369,23 @@ inline void zeigeFunkkanalErgebnisse() {
     }
   }
 
-Serial.printf("\nLangzeitmessungen: %lu\n",
-              (unsigned long)kanalMessungen);
-
-Serial.println("===== DURCHSCHNITT DER KANAELE =====");
-
-for (int i = 0; i < 16; i++) {
   Serial.printf(
-    "Kanal %2d: %4d dBm\n",
-    i + 11,
-    kanalEnergieMittelwert[i]
+    "\nLangzeitmessungen: %lu\n",
+    (unsigned long)kanalMessungen
   );
-}
+
+  Serial.println("===== DURCHSCHNITT DER KANAELE =====");
+
+  for (int i = 0; i < 16; i++) {
+    Serial.printf(
+      "Kanal %2d: %4d dBm\n",
+      i + 11,
+      kanalEnergieMittelwert[i]
+    );
+  }
+
   Serial.println("===== MESSUNG BEENDET =====");
 }
+
 // ---EOF ---11_ZIG_COOR_H
 
