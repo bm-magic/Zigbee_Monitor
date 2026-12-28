@@ -381,30 +381,24 @@ inline void drawMenuPage() {
   lcd.drawFastHLine(10, 42, 220, TFT_DARKGREY);
 
   // Kanal und letzte Aktualisierung
+  // Kanal-Istwert
   lcd.setTextSize(1);
   lcd.setTextColor(TFT_DARKGREY, TFT_BLACK);
-
   lcd.setCursor(16, 49);
-  lcd.print("Kanal: ");
+  lcd.print("Kanal:");
 
   lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+  lcd.setCursor(55, 49);
   lcd.print(ZB_CHANNEL);
 
-  lcd.setTextColor(TFT_DARKGREY, TFT_BLACK);
-  lcd.setCursor(105, 49);
-  lcd.print("Wert vor:");
+  // Großer roter Pfeilknopf
+  lcd.fillCircle(105, 53, 12, TFT_YELLOW);
+  lcd.drawCircle(105, 53, 12, TFT_WHITE);
 
-  lcd.setTextColor(TFT_CYAN, TFT_BLACK);
-  lcd.setCursor(194, 49);
+// Etwas schlankerer roter Pfeil
+lcd.fillTriangle(105, 44, 98, 53, 112, 53, TFT_RED);
+lcd.fillRect(103, 52, 4, 8, TFT_RED);
 
-  if (sensorLetzteMeldungMs == 0) {
-    lcd.print("--");
-  } else {
-  unsigned long minuten =
-      (millis() - sensorLetzteMeldungMs) / 60000UL;
-
-  lcd.printf("%lu Min.", minuten);
-}
   // Außensensor
   drawZigbeeSensorValues();
 
