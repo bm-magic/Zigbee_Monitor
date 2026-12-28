@@ -58,13 +58,13 @@ static void plugMesswertCallback(
       (ezb_zcl_cmd_report_attr_message_t *)message;
 
     Serial.printf(
-      "[PLUG-REPORT] Cluster: 0x%04X\n",
+      "[ZCL-REPORT] Cluster: 0x%04X\n",
       meldung->info.cluster_id
     );
 
     if (meldung->in.header != nullptr) {
       Serial.printf(
-        "[PLUG-REPORT] Absender: 0x%04X\n",
+        "[ZCL-REPORT] Absender: 0x%04X\n",
         meldung->in.header->src_addr.u.short_addr
       );
     }
@@ -73,7 +73,7 @@ static void plugMesswertCallback(
 
     while (attribut != nullptr) {
       Serial.printf(
-        "[PLUG-REPORT] Attribut: 0x%04X | Typ: 0x%02X\n",
+        "[ZCL-REPORT] Attribut: 0x%04X | Typ: 0x%02X\n",
         attribut->attr_id,
         attribut->attr_type
       );
@@ -82,7 +82,7 @@ static void plugMesswertCallback(
           attribut->attr_type == 0x10 &&
           attribut->attr_value != nullptr) {
         Serial.printf(
-          "[PLUG-REPORT] EIN/AUS-Wert: %u\n",
+          "[ZCL-REPORT] EIN/AUS-Wert: %u\n",
           *(uint8_t *)attribut->attr_value
         );
       }
@@ -90,8 +90,6 @@ static void plugMesswertCallback(
       attribut = attribut->next;
     }
   }
-
-  Serial.println("[POWER-SPEICHER] Callback erreicht");
 
   if (callback_id != EZB_ZCL_CORE_READ_ATTR_RSP_CB_ID ||
       message == nullptr) {
