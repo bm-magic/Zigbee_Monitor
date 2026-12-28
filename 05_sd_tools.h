@@ -64,6 +64,43 @@ inline void sdSetAllCsHigh() {
   pinMode(SD_CS, OUTPUT);
   digitalWrite(SD_CS, HIGH);
 }
+// ==========================================
+// KANALMESSUNG IN CSV SPEICHERN
+// ==========================================
+
+inline void speichereKanalMessung() {
+
+  if (!sdOk) {
+    Serial.println("[CSV] SD nicht bereit.");
+    return;
+  }
+
+  File file = SD.open("/Kanal.csv", FILE_APPEND);
+
+  if (!file) {
+    Serial.println("[CSV] Fehler beim Schreiben.");
+    return;
+  }
+
+  file.print(getAktuellerZeitstempel(false));
+
+  for (int i = 0; i < 16; i++) {
+    file.print(";");
+
+    if (kanalGemessen[i]) {
+      file.print(kanalEnergie[i]);
+    } else {
+      file.print("--");
+    }
+  }
+
+  file.println();
+  file.flush();
+  file.close();
+
+  Serial.println("[CSV] Kanalmessung gespeichert.");
+}
+
 inline bool initSD() {
   delay(200);
   sdOk = false;
