@@ -1,25 +1,31 @@
-# Zigbee_Plug_Test
-# ESP32-C6 Zigbee Sensor and Smart Plug Controller
+# Zigbee_Monitor
 
-A working Zigbee coordinator project based on the **ESP32-C6** and the **Arduino-ESP32 Core 4.0.0**.
+**ESP32-C6 Zigbee Coordinator, Sensor Monitor and Smart Plug Controller**
 
-This project combines Zigbee sensor monitoring, smart plug control, electrical power measurements and radio diagnostics with a graphical touchscreen interface.
+A Zigbee monitoring and control project based on the ESP32-C6 and the Arduino-ESP32 Core 4.0.0.
+
+The project combines Zigbee sensor monitoring, smart plug control, electrical power measurements and radio diagnostics with a graphical touchscreen interface and SD card data logging.
 
 ## Features
 
 - Zigbee coordinator operation
-- Temperature, humidity and battery monitoring
+- Temperature, humidity and battery monitoring of a WF-ZTH01 sensor
 - Zigbee smart plug switching (ON/OFF)
 - Electrical measurements:
   - Voltage
   - Current
   - Active power
-- Zigbee network pairing controlled by touchscreen
+- Touchscreen-controlled Zigbee pairing
+- Zigbee neighbour table monitoring
+- Radio signal quality monitoring (LQI/RSSI)
 - Radio channel energy scan (channels 11–26)
-- Zigbee neighbour information (LQI/RSSI)
-- Sensor reception quality monitoring
+- Channel measurement history and averaging
+- Automatic channel scans at configurable intervals
+- CSV data logging to SD card
+- Serial transfer of CSV data to a PC
+- Automatic system self-test
+- Local environmental monitoring with SHT40 and BME680 sensors
 - ILI9341 display with XPT2046 touchscreen
-- SD card support
 
 ## Hardware
 
@@ -28,6 +34,9 @@ This project combines Zigbee sensor monitoring, smart plug control, electrical p
 - XPT2046 touchscreen controller
 - WF-ZTH01 Zigbee temperature and humidity sensor
 - Tuya TS011F_plug_3 Zigbee smart plug
+- SHT40 temperature and humidity sensor
+- BME680 environmental sensor
+- SD card module
 
 ## Software
 
@@ -47,14 +56,33 @@ These modifications are currently implemented locally in the library source file
 
 A related feature request has been submitted to Espressif:
 
-[Issue #13276 – Expose Zigbee ZCL Response Callbacks and APS LQI/RSSI Metadata](https://github.com/espressif/arduino-esp32/issues/13276)
+**Issue #13276 – Expose Zigbee ZCL Response Callbacks and APS LQI/RSSI Metadata**
+
+## Data Logging and Channel Monitoring
+
+Zigbee channel energy measurements are stored in CSV format on the SD card.
+
+The data includes:
+- Timestamp
+- Energy measurements for channels 11–26
+- Long-term channel averages
+
+The CSV file can be transferred to a PC via USB serial connection and analyzed with spreadsheet software.
+
+The long-term goal is to visualize the latest 48 measurements in a daily channel-monitoring graph.
 
 ## Project Status
 
-The project has been tested successfully with an ESP32-C6 coordinator, a Zigbee sensor and a power-monitoring smart plug.
+The project has been tested successfully with an ESP32-C6 coordinator, a Zigbee temperature and humidity sensor, and a power-monitoring smart plug.
 
-This repository is shared to document the implementation and help other developers working with ESP32 Zigbee applications.
+The touchscreen interface provides device control, pairing, status information and radio diagnostics.
+
+Channel selection and confirmation are being developed as a user-interface feature. **Changing the actual Zigbee network channel is not yet implemented.**
+
+The project is under continuous development.
 
 ## Note
 
-The project is provided as a development example. Hardware pin assignments and library modifications may need to be adapted for other setups.
+This project is provided as a development example.
+
+Hardware pin assignments, library modifications and software configuration may need to be adapted for other setups.
