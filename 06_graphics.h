@@ -190,7 +190,6 @@ inline void drawSensorValues() {
 
   y += 16;
 
- 
 }
 
 // --- Button Lokal Page ---
@@ -236,53 +235,9 @@ if (currentPage == ZIGBEE_PAGE) {
 // 2. MENÜ – Zigbee und WLAN
 // ==================================================
 
-
-inline void drawPairingButton(bool aktiv) {
-
-  uint16_t hintergrund = aktiv ? TFT_YELLOW : TFT_DARKGREEN;
-  uint16_t rahmen = aktiv ? TFT_WHITE : TFT_GREEN;
-
-  lcd.fillRoundRect(10, 235, 65, 32, 6, hintergrund);
-  lcd.drawRoundRect(10, 235, 65, 32, 6, rahmen);
-
-  // PAIRING nur anzeigen, wenn nicht aktiv
-  if (!aktiv) {
-    lcd.setTextSize(1);
-    lcd.setTextColor(TFT_WHITE, hintergrund);
-    lcd.setCursor(17, 247);
-    lcd.print("PAIRING");
-  }
-}
-
-
-// Restzeit direkt im Pairing-Button anzeigen
-inline void drawPairingRestzeit(uint32_t sekunden) {
-
-  lcd.setTextSize(1);
-  lcd.setTextColor(TFT_BLACK, TFT_YELLOW);
-  lcd.setCursor(17, 247);
-
-  if (sekunden > 0) {
-    lcd.printf("%u Sek.", (unsigned)sekunden);
-  } else {
-    lcd.print("0 Sek.");
-  }
-}
-
-
-
-// ==================================================
-// Außensensor anzeigen
-// ==================================================
+// BLOCK 3 – WF_ZTH01 AUSSEN-SENSOR – AKTUALISIERUNG
+// =================================================
 inline void drawZigbeeSensorValues() {
-
-  int y = 68;
-  // Sensor Temperatur - Feuchtigkeit
-  lcd.setTextSize(1);
-  lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-  lcd.setCursor(10, y);
-  lcd.print("WF_ZTH01 SENSOR");
-
 
   // Funkwerte und Alter des letzten Sensorwertes anzeigen
   lcd.fillRoundRect(135, 68, 88, 48, 5, TFT_DARKGREY);
@@ -316,136 +271,10 @@ inline void drawZigbeeSensorValues() {
 
     lcd.printf("Vor: %lu Min.", minuten);
   }
-  // Sensorwerte links anzeigen
-  y += 14;
-
-  lcd.setTextColor(TFT_WHITE, TFT_BLACK);
-  lcd.setCursor(10, y);
-
-  if (zigTempOk) {
-    lcd.printf("Temperatur: %.1f C", zigTempC);
-  } else {
-    lcd.print("Temperatur: --");
-  }
-
-  y += 12;
-  lcd.setCursor(10, y);
-
-  if (zigHumOk) {
-    lcd.printf("Feuchte: %.1f %%", zigHum);
-  } else {
-    lcd.print("Feuchte: --");
-  }
-
-  y += 12;
-  lcd.setCursor(10, y);
-
-  if (zigBatteryOk) {
-    lcd.printf("Batterie: %u %%", zigBattery);
-  } else {
-    lcd.print("Batterie: --");
-  }
- }
-
-// ==================================================
-// Zigbee-Menü aufbauen
-// ==================================================
-inline void drawMenuPage() {
-
-  // Kopfzeile
-  lcd.fillScreen(TFT_BLACK);
-  lcd.setTextDatum(TL_DATUM);
-  lcd.setTextSize(1);
-
-  lcd.drawRoundRect(5, 5, 230, 270, 10, TFT_DARKGREY);
-
-  lcd.setTextColor(TFT_YELLOW);
-  lcd.setTextSize(2);
-  lcd.setCursor(16, 14);
-  lcd.print("ZIGBEE");
-
-  // Zigbee-Status
-  bool zbIstAktiv = pairingAktiv;
-
-  uint16_t zbBtnCol = zbIstAktiv ? TFT_GREEN : TFT_DARKGREY;
-  uint16_t zbTxtCol = zbIstAktiv ? TFT_BLACK : TFT_WHITE;
-
-  lcd.fillRoundRect(145, 10, 80, 26, 5, zbBtnCol);
-  lcd.drawRoundRect(145, 10, 80, 26, 5, TFT_WHITE);
-
-  lcd.setTextColor(zbTxtCol, zbBtnCol);
-  lcd.setTextSize(2);
-  lcd.setCursor(165, 16);
-  lcd.print(zbIstAktiv ? "AN" : "AUS");
-
-  lcd.drawFastHLine(10, 42, 220, TFT_DARKGREY);
-
-  // Kanal und letzte Aktualisierung
-  // Kanal-Istwert
-  lcd.setTextSize(1);
-  lcd.setTextColor(TFT_DARKGREY, TFT_BLACK);
-  lcd.setCursor(16, 49);
-  lcd.print("Kanal:");
-
-  lcd.setTextColor(TFT_CYAN, TFT_BLACK);
-  lcd.setCursor(55, 49);
-  lcd.print(ZB_CHANNEL);
-
-  // Großer roter Pfeilknopf
-  lcd.fillCircle(105, 53, 12, TFT_YELLOW);
-  lcd.drawCircle(105, 53, 12, TFT_WHITE);
-
-// Etwas schlankerer roter Pfeil
-lcd.fillTriangle(105, 44, 98, 53, 112, 53, TFT_RED);
-lcd.fillRect(103, 52, 4, 8, TFT_RED);
-
-  // Außensensor
-  drawZigbeeSensorValues();
-
-// Steckdosen-Messwerte
-drawPlugMesswerte();
-
-  // PAIRING-Taste
-  drawPairingButton(pairingAktiv);
-
-  // EIN/AUS-Taste – sofortige Anzeige
-  uint16_t buttonFarbe;
-  const char* buttonText;
-
-  bool buttonIstEIN = plugButtonStatusInitialisiert
-                      ? plugButtonSofortStatus
-                      : (plugStatusBekannt && plugLetzterStatus);
-
-  if (buttonIstEIN) {
-    buttonFarbe = TFT_RED;
-    buttonText = "EIN";
-  }
-  else {
-    buttonFarbe = TFT_GREEN;
-    buttonText = "AUS";
-  }
-
-  lcd.fillRoundRect(87, 235, 65, 32, 6, buttonFarbe);
-lcd.drawRoundRect(87, 235, 65, 32, 6, TFT_CYAN);
-lcd.setTextColor(TFT_WHITE, buttonFarbe);
-lcd.setCursor(110, 247);
-  lcd.print(buttonText);
-
-  // KANALSCAN-Taste
-  lcd.fillRoundRect(165, 235, 65, 32, 6, TFT_NAVY);
-  lcd.drawRoundRect(165, 235, 65, 32, 6, TFT_CYAN);
-  lcd.setTextSize(1);
-  lcd.setTextColor(TFT_WHITE, TFT_NAVY);
-  lcd.setCursor(168, 247);
-  lcd.print("KANALSCAN");
-
-  // Untere Navigation
-  drawBottomButtons();
 }
-
-
+// =========== Ende Aktualisierung ===============================
 // ==================================================
-// Steckdosen-Messwerte aktualisieren
+// BLOCK 4 – TS011F SMART-PLUG – AKTUALISIERUNG
 // ==================================================
 inline void drawPlugMesswerteAktualisieren() {
 
@@ -467,8 +296,8 @@ inline void drawPlugMesswerteAktualisieren() {
     lcd.printf("Leistung:  %u W", (unsigned)plugLeistung);
   }
 
-  // Tatsächlicher Status als LED anzeigen
-  lcd.fillRect(102, 205, 34, 25, TFT_BLACK);
+  // Tatsächlichen Status als LED anzeigen
+  lcd.fillRect(180, 205, 34, 25, TFT_BLACK);
 
   uint16_t ledFarbe;
 
@@ -482,9 +311,9 @@ inline void drawPlugMesswerteAktualisieren() {
     ledFarbe = TFT_GREEN;
   }
 
-  // LED mittig über dem EIN/AUS-Button
-lcd.fillCircle(119, 218, 6, ledFarbe);
-lcd.drawCircle(119, 218, 6, TFT_WHITE);
+  lcd.fillCircle(197, 218, 6, ledFarbe);
+  lcd.drawCircle(197, 218, 6, TFT_WHITE);
+
   // EIN/AUS-Taste – sofortige Anzeige
   uint16_t buttonFarbe;
   const char* buttonText;
@@ -502,30 +331,17 @@ lcd.drawCircle(119, 218, 6, TFT_WHITE);
     buttonText = "AUS";
   }
 
-  lcd.fillRoundRect(87, 235, 65, 32, 6, buttonFarbe);
-  lcd.drawRoundRect(87, 235, 65, 32, 6, TFT_CYAN);
+  lcd.fillRoundRect(165, 235, 65, 32, 6, buttonFarbe);
+  lcd.drawRoundRect(165, 235, 65, 32, 6, TFT_CYAN);
   lcd.setTextSize(1);
   lcd.setTextColor(TFT_WHITE, buttonFarbe);
-  lcd.setCursor(110, 247);
+  lcd.setCursor(188, 247);
   lcd.print(buttonText);
 
 } // Ende drawPlugMesswerteAktualisieren()
 
-
-// Steckdosen-Messwerte einmal vollständig aufbauen
+// Funkwerte und Meldealter der Steckdose aktualisieren
 inline void drawPlugMesswerte() {
-
-  lcd.fillRect(10, 125, 220, 105, TFT_BLACK);
-
-  // Überschrift
-  lcd.setTextSize(1);
-  lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
-  lcd.setCursor(10, 130);
-  lcd.println("TS011F_plug_3");
-
-// Funkwerte und Alter der letzten Meldung anzeigen
-lcd.fillRoundRect(135, 125, 88, 48, 5, TFT_DARKGREY);
-lcd.drawRoundRect(135, 125, 88, 48, 5, TFT_WHITE);
 
   lcd.setTextSize(1);
   lcd.setTextColor(TFT_WHITE, TFT_DARKGREY);
@@ -558,9 +374,296 @@ lcd.drawRoundRect(135, 125, 88, 48, 5, TFT_WHITE);
 
     lcd.printf("Vor: %lu Min.", minuten);
   }
+}
 
-  // Messwerte und Status anzeigen
-  drawPlugMesswerteAktualisieren();
+inline void drawPairingButton(bool aktiv) {
+
+  uint16_t hintergrund = aktiv ? TFT_YELLOW : TFT_DARKGREEN;
+  uint16_t rahmen = aktiv ? TFT_WHITE : TFT_GREEN;
+
+  lcd.fillRoundRect(10, 235, 65, 32, 6, hintergrund);
+  lcd.drawRoundRect(10, 235, 65, 32, 6, rahmen);
+
+  // PAIRING nur anzeigen, wenn nicht aktiv
+  if (!aktiv) {
+    lcd.setTextSize(1);
+    lcd.setTextColor(TFT_WHITE, hintergrund);
+    lcd.setCursor(17, 247);
+    lcd.print("PAIRING");
+  }
+}
+
+// Restzeit direkt im Pairing-Button anzeigen
+inline void drawPairingRestzeit(uint32_t sekunden) {
+
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_BLACK, TFT_YELLOW);
+  lcd.setCursor(17, 247);
+
+  if (sekunden > 0) {
+    lcd.printf("%u Sek.", (unsigned)sekunden);
+  } else {
+    lcd.print("0 Sek.");
+  }
+}
+
+// ==================================================
+// Zigbee-Menü aufbauen
+// ==================================================
+inline void drawMenuPage() {
+  // Kopfzeile
+  lcd.fillScreen(TFT_BLACK);
+  lcd.setTextDatum(TL_DATUM);
+  lcd.setTextSize(1);
+
+  lcd.drawRoundRect(5, 5, 230, 270, 10, TFT_DARKGREY);
+
+  lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
+  lcd.setTextSize(2);
+  lcd.setCursor(16, 14);
+  lcd.print("ZIGBEE");
+
+  // Zigbee-Pairing-Status rechts oben
+  bool zbIstAktiv = pairingAktiv;
+
+  uint16_t zbBtnCol = zbIstAktiv ? TFT_GREEN : TFT_DARKGREY;
+  uint16_t zbTxtCol = zbIstAktiv ? TFT_BLACK : TFT_WHITE;
+
+  lcd.fillRoundRect(145, 10, 80, 26, 5, zbBtnCol);
+  lcd.drawRoundRect(145, 10, 80, 26, 5, TFT_WHITE);
+
+  lcd.setTextColor(zbTxtCol, zbBtnCol);
+  lcd.setTextSize(2);
+  lcd.setCursor(165, 16);
+  lcd.print(zbIstAktiv ? "AN" : "AUS");
+
+  // Trennlinie unter der Kopfzeile
+  lcd.drawFastHLine(10, 42, 220, TFT_DARKGREY);
+
+  // ==================================================
+  // BLOCK 2 – ZIGBEE-KANALZEILE
+  // ==================================================
+
+  // Aktueller Zigbee-Kanal (IST)
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_DARKGREY, TFT_BLACK);
+  lcd.setCursor(16, 49);
+  lcd.print("Kanal:");
+
+  // IST_KANAL
+  lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+  lcd.setCursor(55, 49);
+  lcd.print("ist");
+
+  lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+  lcd.setCursor(75, 49);
+  lcd.print(ZB_CHANNEL);
+ 
+  // IST_DBM
+  int kanalIndex = ZB_CHANNEL - 11;
+  if (kanalIndex >= 0 &&
+      kanalIndex < 16 &&
+      kanalGemessen[kanalIndex]) {
+    lcd.setTextColor(TFT_CYAN, TFT_BLACK);
+    lcd.setCursor(100, 49);
+    lcd.printf("%d", kanalEnergie[kanalIndex]);
+
+  } else {
+    lcd.setTextColor(TFT_DARKGREY, TFT_BLACK);
+    lcd.setCursor(100, 49);
+    lcd.print("--");
+  }
+  lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+  lcd.setCursor(125, 49);
+  lcd.print("dBm");
+
+  // KANALSCAN – mittlere Taste
+  // KANALSCAN_BTN
+
+  // SOLL-Kanal – geplanter Zielkanal
+  // SOLL_LABEL
+  // SOLL_KANAL
+  // SOLL_DBM
+
+  // KANALWECHSEL
+  // WECHSELN_BTN
+
+  // Zigbee-Status
+
+  // ==================================================
+  // BLOCK 3 – WF_ZTH01 AUSSEN-SENSOR
+  // ==================================================
+
+  // SENSOR_NAME
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
+  lcd.setCursor(10, 68);
+  lcd.print("WF_ZTH01 SENSOR");
+
+  // SENSOR_TEMPERATUR
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+  lcd.setCursor(10, 82);
+
+  if (zigTempOk) {
+    lcd.printf("Temperatur: %.1f C", zigTempC);
+  } else {
+    lcd.print("Temperatur: --");
+  }
+
+  // SENSOR_FEUCHTIGKEIT
+  lcd.setCursor(10, 94);
+
+  if (zigHumOk) {
+    lcd.printf("Feuchte: %.1f %%", zigHum);
+  } else {
+    lcd.print("Feuchte: --");
+  }
+
+  // SENSOR_BATTERIE
+  lcd.setCursor(10, 106);
+
+  if (zigBatteryOk) {
+    lcd.printf("Batterie: %u %%", zigBattery);
+  } else {
+    lcd.print("Batterie: --");
+  }
+
+  // SENSOR_FUNKWERTE
+  lcd.fillRoundRect(135, 68, 88, 48, 5, TFT_DARKGREY);
+  lcd.drawRoundRect(135, 68, 88, 48, 5, TFT_WHITE);
+
+  // SENSOR_LQI
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_WHITE, TFT_DARKGREY);
+  lcd.setCursor(141, 73);
+
+  if (Zigbee.sensorFunkwerteVorhanden) {
+    lcd.printf("LQI %u", Zigbee.sensorLQI);
+  } else {
+    lcd.print("LQI 0");
+  }
+
+  // SENSOR_RSSI
+  lcd.setCursor(141, 87);
+
+  if (Zigbee.sensorFunkwerteVorhanden) {
+    lcd.printf("RSSI %d dBm", Zigbee.sensorRSSI);
+  } else {
+    lcd.print("RSSI 0 dBm");
+  }
+  // SENSOR_LETZTE_MELDUNG
+  lcd.setCursor(141, 101);
+
+  if (sensorLetzteMeldungMs == 0) {
+    lcd.print("Vor: --");
+  } else {
+    unsigned long minuten =
+        (millis() - sensorLetzteMeldungMs) / 60000UL;
+
+    lcd.printf("Vor: %lu Min.", minuten);
+  }
+  // ==================================================
+  // BLOCK 4 – TS011F SMART-PLUG
+  // ==================================================
+
+  // PLUG_NAME
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_YELLOW, TFT_BLACK);
+  lcd.setCursor(10, 130);
+  lcd.println("TS011F_plug_3");
+
+  // PLUG_SPANNUNG
+  lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+  lcd.setCursor(10, 150);
+  lcd.printf("Spannung: %.1f V", plugSpannung);
+
+  // PLUG_STROM
+  lcd.setCursor(10, 168);
+  lcd.printf("Strom:     %.3f A", plugStrom / 1000.0f);
+
+  // PLUG_LEISTUNG
+  lcd.setCursor(10, 186);
+  lcd.printf("Leistung: %.1f W", plugLeistung);
+
+  // PLUG_FUNKWERT_FELD
+  lcd.fillRoundRect(135, 125, 88, 48, 5, TFT_DARKGREY);
+  lcd.drawRoundRect(135, 125, 88, 48, 5, TFT_WHITE);
+
+  // PLUG_LQI
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_WHITE, TFT_DARKGREY);
+
+  if (plugFunkwerteVorhanden) {
+    lcd.setCursor(141, 130);
+    lcd.printf("LQI %u", plugLQI);
+  } else {
+    lcd.setCursor(141, 130);
+    lcd.print("LQI 0");
+  }
+
+  // PLUG_RSSI
+  if (plugFunkwerteVorhanden) {
+    lcd.setCursor(141, 144);
+    lcd.printf("RSSI %d dBm", plugRSSI);
+  } else {
+    lcd.setCursor(141, 144);
+    lcd.print("RSSI 0 dBm");
+  }
+
+  // PLUG_LETZTE_MELDUNG
+  lcd.setCursor(141, 158);
+
+  if (plugLetzteMeldungMs == 0) {
+    lcd.print("Vor: --");
+  } else {
+    unsigned long minuten =
+        (millis() - plugLetzteMeldungMs) / 60000UL;
+
+    lcd.printf("Vor: %lu Min.", minuten);
+  }
+
+  // ==================================================
+  // BLOCK 5 – UNTERE TASTENZEILE
+  // ==================================================
+
+  // PAIRING-Taste links
+  drawPairingButton(pairingAktiv);
+
+  // KANALSCAN-Taste in der Mitte
+  lcd.fillRoundRect(87, 235, 65, 32, 6, TFT_NAVY);
+  lcd.drawRoundRect(87, 235, 65, 32, 6, TFT_CYAN);
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_WHITE, TFT_NAVY);
+  lcd.setCursor(90, 247);
+  lcd.print("KANALSCAN");
+
+  // EIN/AUS-Taste rechts
+  uint16_t buttonFarbe;
+  const char* buttonText;
+
+  bool buttonIstEIN = plugButtonStatusInitialisiert
+                      ? plugButtonSofortStatus
+                      : (plugStatusBekannt && plugLetzterStatus);
+
+  if (buttonIstEIN) {
+    buttonFarbe = TFT_RED;
+    buttonText = "EIN";
+  }
+  else {
+    buttonFarbe = TFT_GREEN;
+    buttonText = "AUS";
+  }
+
+  lcd.fillRoundRect(165, 235, 65, 32, 6, buttonFarbe);
+  lcd.drawRoundRect(165, 235, 65, 32, 6, TFT_CYAN);
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_WHITE, buttonFarbe);
+  lcd.setCursor(188, 247);
+  lcd.print(buttonText);
+
+  // Untere Navigation
+  drawBottomButtons();
 }
 
 // ==================================================
@@ -591,8 +694,6 @@ inline void drawKanalScanPage() {
   lcd.setCursor(43, 294);
   lcd.print("ZURUECK");
 }
-
-
 
 // KANALSCAN – Messwerte auf dem Display
 inline void drawKanalScanErgebnisse() {
