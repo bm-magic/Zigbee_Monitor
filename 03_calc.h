@@ -98,14 +98,42 @@ inline void berechneKanalMittelwerte(
 
     if (gemessen[i]) {
 
-      if (messzaehler == 1) {
-        mittelwerte[i] = messwerte[i];
-      }
-      else {
-        mittelwerte[i] =
-            (mittelwerte[i] + messwerte[i]) / 2;
+      kanalAnzahlMessungen[i]++;
+
+      int64_t summe =
+  (int64_t)mittelwerte[i] *
+  (int64_t)(kanalAnzahlMessungen[i] - 1);
+
+summe += (int64_t)messwerte[i];
+
+mittelwerte[i] =
+  (int16_t)(summe / (int64_t)kanalAnzahlMessungen[i]);
+
+      kanalMittelwertVorhanden[i] = true;
+    }
+  }
+}
+// --- BESTEN ZIGBEE-KANAL ERMITTELN ---
+
+inline int findeBestenZigbeeKanal() {
+
+  int besterIndex = -1;
+  int16_t niedrigsterWert = 32767;
+
+  for (int i = 0; i < 16; i++) {
+
+    if (kanalMittelwertVorhanden[i]) {
+
+      if (kanalEnergieMittelwert[i] < niedrigsterWert) {
+
+        niedrigsterWert = kanalEnergieMittelwert[i];
+        besterIndex = i;
       }
     }
   }
+
+  if (besterIndex < 0) return 0;
+
+  return besterIndex + 11;
 }
 #endif // CALC_H
