@@ -21,6 +21,27 @@ inline uint16_t touchRawY      = 0;
 inline int      touchX         = -1;
 inline int      touchY         = -1;
 inline bool     touchGedrueckt = false;
+// ==========================================
+// TOUCH-BEREICHE DER ZIGBEE-SEITE
+// ==========================================
+
+// PAIRING
+#define TOUCH_PAIRING_X_MIN  10
+#define TOUCH_PAIRING_X_MAX  75
+#define TOUCH_PAIRING_Y_MIN  235
+#define TOUCH_PAIRING_Y_MAX 267
+
+// KANALSCAN – rechts in BLOCK 2
+#define TOUCH_KANALSCAN_X_MIN  160
+#define TOUCH_KANALSCAN_X_MAX  225
+#define TOUCH_KANALSCAN_Y_MIN  45
+#define TOUCH_KANALSCAN_Y_MAX  67
+
+// EIN/AUS – rechte Taste
+#define TOUCH_PLUG_X_MIN  165
+#define TOUCH_PLUG_X_MAX  230
+#define TOUCH_PLUG_Y_MIN  235
+#define TOUCH_PLUG_Y_MAX 267
 
 inline void touchBbReleaseSharedCs() {
 #ifdef TFT_CS
