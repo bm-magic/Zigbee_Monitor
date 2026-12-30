@@ -19,13 +19,17 @@ The project combines Zigbee sensor monitoring, smart plug control, electrical po
 - Zigbee neighbour table monitoring
 - Radio signal quality monitoring (LQI/RSSI)
 - Radio channel energy scan (channels 11–26)
-- Channel measurement history and averaging
+- Historical channel measurement storage
+- Automatic loading of historical measurements from SD card after reboot
+- Long-term channel averaging based on stored measurements
+- Best Zigbee channel identification based on average energy measurements
 - Automatic channel scans at configurable intervals
 - CSV data logging to SD card
 - Serial transfer of CSV data to a PC
 - Automatic system self-test
 - Local environmental monitoring with SHT40 and BME680 sensors
 - ILI9341 display with XPT2046 touchscreen
+- Graphical display of current channel information and long-term channel averages
 
 ## Hardware
 
@@ -63,11 +67,19 @@ A related feature request has been submitted to Espressif:
 Zigbee channel energy measurements are stored in CSV format on the SD card.
 
 The data includes:
+
 - Timestamp
 - Energy measurements for channels 11–26
-- Long-term channel averages
+
+Historical measurements are automatically loaded from the CSV file during system startup.
+
+The monitor calculates long-term average energy values for each Zigbee channel and identifies the channel with the lowest average measured energy.
+
+New measurements are added to the existing history, allowing the channel statistics to continue across system restarts.
 
 The CSV file can be transferred to a PC via USB serial connection and analyzed with spreadsheet software.
+
+A Linux-based Python script is available for receiving and exporting CSV measurement data.
 
 The long-term goal is to visualize the latest 48 measurements in a daily channel-monitoring graph.
 
@@ -75,9 +87,19 @@ The long-term goal is to visualize the latest 48 measurements in a daily channel
 
 The project has been tested successfully with an ESP32-C6 coordinator, a Zigbee temperature and humidity sensor, and a power-monitoring smart plug.
 
-The touchscreen interface provides device control, pairing, status information and radio diagnostics.
+The touchscreen interface provides:
 
-Channel selection and confirmation are being developed as a user-interface feature. **Changing the actual Zigbee network channel is not yet implemented.**
+- Device control
+- Zigbee pairing
+- Sensor status information
+- Radio diagnostics
+- Current Zigbee channel information
+- Best-channel indication based on long-term average measurements
+- Historical channel statistics
+
+SD card logging and restoration of historical channel averages after reboot have been implemented and successfully tested.
+
+Channel selection and confirmation are being developed as a user-interface feature. Changing the actual Zigbee network channel is not yet implemented.
 
 The project is under continuous development.
 
