@@ -70,6 +70,7 @@ void setup() {
 
   // SD-Karte
   initSD();
+  ladeKanalMessungenVonSD();
 
   // Display und Touch
   drawInitScreen();
@@ -160,8 +161,7 @@ void setup() {
 
   Serial.println("[INFO] Messwert-Callback registriert");
   Serial.println("[INFO] Coordinator gestartet");
-  zeigeZigbeeNachbarn();
-  plugAdresseAbfragen();
+zeigeZigbeeNachbarn();
 }
 
 /* --------------------------------------------------
@@ -177,7 +177,7 @@ if (Serial.available() > 0) {
   }
 
   if (befehl == 'T') {
-    systemSelbsttest();
+    systemSelbsttest(pairingAktiv, pairingEnde);
   }
 }
 
@@ -198,11 +198,53 @@ static uint32_t statusAbfrageZeit = 0;
 
 //  updateHeartbeat(); // grüner Punkt, als Lebenszeichen
 updateTouch();
+// PAIRING nach Ablauf der Zeit beenden
+if (pairingAktiv &&
+    (int32_t)(millis() - pairingEnde) >= 0) {
 
+  Zigbee.closeNetwork();
+
+  pairingAktiv = false;
+
+  drawPairingButton(false);
+
+  Serial.println("[PAIRING] Zeit abgelaufen – Netzwerk geschlossen.");
+}
+// PAIRING-Restzeit aktualisieren
+static uint32_t letztePairingAnzeige = 0;
+
+if (pairingAktiv &&
+    millis() - letztePairingAnzeige >= 500) {
+
+  letztePairingAnzeige = millis();
+
+  uint32_t restSekunden =
+      berechnePairingRestzeit(pairingAktiv, pairingEnde);
+
+  drawPairingRestzeit(restSekunden);
+}
 // Touch-Bedienung: nur einmal pro Fingertipp
 static bool touchVorher = false;
 
 if (touchGedrueckt && !touchVorher) {
+// PAIRING-Taste
+if (currentPage == ZIGBEE_PAGE &&
+    touchX >= TOUCH_PAIRING_X_MIN &&
+    touchX <= TOUCH_PAIRING_X_MAX &&
+    touchY >= TOUCH_PAIRING_Y_MIN &&
+    touchY <= TOUCH_PAIRING_Y_MAX) {
+
+  if (!pairingAktiv && starteZigbeePairing()) {
+
+    pairingAktiv = true;
+    pairingEnde = millis() + PERMIT_JOIN_SEC * 1000UL;
+
+    drawPairingButton(true);
+    drawPairingRestzeit(PERMIT_JOIN_SEC);
+
+    Serial.println("[PAIRING] Gestartet.");
+  }
+}
   // Zurueck von der Kanalscan-Seite
   if (currentPage == KANALSCAN_PAGE &&
       touchX >= 10 && touchX <= 115 &&
@@ -245,8 +287,10 @@ if (touchGedrueckt && !touchVorher) {
   // KANALSCAN-TASTE
   // =====================================
 else if (currentPage == ZIGBEE_PAGE &&
-         touchX >= 165 && touchX <= 230 &&
-         touchY >= 235 && touchY <= 267) {
+         touchX >= TOUCH_KANALSCAN_X_MIN &&
+         touchX <= TOUCH_KANALSCAN_X_MAX &&
+         touchY >= TOUCH_KANALSCAN_Y_MIN &&
+         touchY <= TOUCH_KANALSCAN_Y_MAX) {
 
     Serial.println("[KANALSCAN] Taste gedrueckt");
 
@@ -257,9 +301,11 @@ else if (currentPage == ZIGBEE_PAGE &&
   // =====================================
   // EIN/AUS-TASTE – sofortige Rückmeldung
   // =====================================
-  else if (currentPage == ZIGBEE_PAGE &&
-           touchX >= 87 && touchX <= 152 &&
-           touchY >= 235 && touchY <= 267) {
+else if (currentPage == ZIGBEE_PAGE &&
+         touchX >= TOUCH_PLUG_X_MIN &&
+         touchX <= TOUCH_PLUG_X_MAX &&
+         touchY >= TOUCH_PLUG_Y_MIN &&
+         touchY <= TOUCH_PLUG_Y_MAX) {
 
     // Anfangszustand einmal übernehmen
     if (!plugButtonStatusInitialisiert) {
@@ -461,13 +507,20 @@ if (kanalScanFertig) {
   }
 
   delay(10);
-  static unsigned long letzteLqiAbfrage = 0;
+static unsigned long letzteLqiAbfrage = 0;
+static bool plugAbfrageGestartet = false;
 
-  if (millis() - letzteLqiAbfrage >= 15000) {
-    letzteLqiAbfrage = millis();
-    zeigeZigbeeNachbarn();
-  }
+if (millis() - letzteLqiAbfrage >= 15000) {
+  letzteLqiAbfrage = millis();
+  zeigeZigbeeNachbarn();
+}
 
+// Steckdose erst abfragen, wenn sie in der Nachbartabelle auftaucht
+if (plugFunkwerteVorhanden && !plugAbfrageGestartet) {
+  plugAbfrageGestartet = true;
+  Serial.println("[PLUG] Steckdose im Funknetz gefunden – starte Erkennung");
+  plugAdresseAbfragen();
+}
 
 // -----------------------------------------------
 // LEISTUNGSMESSUNG 10 SEKUNDEN NACH EIN/AUS
