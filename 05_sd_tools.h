@@ -100,6 +100,127 @@ inline void speichereKanalMessung() {
 
   Serial.println("[CSV] Kanalmessung gespeichert.");
 }
+// ==========================================
+// KANALMESSUNGEN VON DER SD-KARTE EINLESEN
+// ==========================================
+
+inline void ladeKanalMessungenVonSD() {
+
+  if (!sdOk) {
+    Serial.println("[CSV] SD nicht bereit – Laden abgebrochen.");
+    return;
+  }
+
+  // Statistik auf Anfang setzen
+  kanalMessungen = 0;
+
+  for (int i = 0; i < 16; i++) {
+    kanalEnergieMittelwert[i] = 0;
+    kanalAnzahlMessungen[i] = 0;
+    kanalMittelwertVorhanden[i] = false;
+  }
+
+  sdSetAllCsHigh();
+
+  File file = SD.open("/Kanal.csv", FILE_READ);
+
+  if (!file) {
+    sdSetAllCsHigh();
+    Serial.println("[CSV] Kanal.csv konnte nicht gelesen werden.");
+    return;
+  }
+
+  // Kopfzeile überspringen
+  file.readStringUntil('\n');
+
+  uint32_t geladeneZeilen = 0;
+
+  while (file.available()) {
+
+    String zeile = file.readStringUntil('\n');
+    zeile.trim();
+
+    if (zeile.length() == 0) {
+      continue;
+    }
+
+    int position = zeile.indexOf(';');
+
+    if (position < 0) {
+      continue;
+    }
+
+    int8_t messwerte[16] = {0};
+    bool gemessen[16] = {false};
+
+    position++;
+
+    bool gueltigeZeile = true;
+
+    for (int i = 0; i < 16; i++) {
+
+      int ende = zeile.indexOf(';', position);
+
+      if (i == 15) {
+        ende = -1;
+      }
+
+      if (ende < 0 && i < 15) {
+        gueltigeZeile = false;
+        break;
+      }
+
+      String wert;
+
+      if (ende < 0) {
+        wert = zeile.substring(position);
+      } else {
+        wert = zeile.substring(position, ende);
+      }
+
+      wert.trim();
+
+      if (wert.length() > 0 && wert != "--") {
+
+        long zahl = wert.toInt();
+
+        if (zahl >= -127 && zahl <= 0) {
+          messwerte[i] = (int8_t)zahl;
+          gemessen[i] = true;
+        }
+      }
+
+      if (ende >= 0) {
+        position = ende + 1;
+      }
+    }
+
+    if (gueltigeZeile) {
+
+      berechneKanalMittelwerte(
+        messwerte,
+        gemessen,
+        kanalEnergieMittelwert,
+        kanalMessungen
+      );
+
+      geladeneZeilen++;
+    }
+  }
+
+  file.close();
+  sdSetAllCsHigh();
+
+  Serial.printf(
+    "[CSV] Historische Messungen geladen: %lu\n",
+    (unsigned long)geladeneZeilen
+  );
+
+  Serial.printf(
+    "[CSV] Gesamtzahl der Scans: %lu\n",
+    (unsigned long)kanalMessungen
+  );
+}
 
 inline bool initSD() {
   delay(200);
