@@ -231,6 +231,7 @@ if (currentPage == ZIGBEE_PAGE) {
   lcd.print("DATEN");
 }
 
+
 // ==================================================
 // 2. MENÜ – Zigbee und WLAN
 // ==================================================
@@ -239,7 +240,42 @@ if (currentPage == ZIGBEE_PAGE) {
 // =================================================
 inline void drawZigbeeSensorValues() {
 
-  // Funkwerte und Alter des letzten Sensorwertes anzeigen
+  // ------------------------------------------------
+  // Temperatur, Feuchte und Batterie links aktualisieren
+  // ------------------------------------------------
+  lcd.fillRect(10, 101, 120, 42, TFT_BLACK);
+
+  lcd.setTextSize(1);
+  lcd.setTextColor(TFT_WHITE, TFT_BLACK);
+
+  // Temperatur
+  lcd.setCursor(10, 101);
+  if (zigTempOk) {
+    lcd.printf("Temperatur: %.1f C", zigTempC);
+  } else {
+    lcd.print("Temperatur: --");
+  }
+
+  // Luftfeuchtigkeit
+  lcd.setCursor(10, 115);
+  if (zigHumOk) {
+    lcd.printf("Feuchte: %.1f %%", zigHum);
+  } else {
+    lcd.print("Feuchte: --");
+  }
+
+  // Batterie
+  lcd.setCursor(10, 129);
+  if (zigBatteryOk) {
+    lcd.printf("Batterie: %u %%", (unsigned)zigBattery);
+  } else {
+    lcd.print("Batterie: --");
+  }
+
+  // ------------------------------------------------
+  // Funkwerte und Alter des letzten Sensorwertes
+  // Rechte Seite – ursprüngliche Positionen beibehalten
+  // ------------------------------------------------
   lcd.fillRoundRect(135, 87, 88, 48, 5, TFT_DARKGREY);
   lcd.drawRoundRect(135, 87, 88, 48, 5, TFT_WHITE);
 
@@ -273,6 +309,7 @@ inline void drawZigbeeSensorValues() {
   }
 }
 // =========== Ende Aktualisierung ===============================
+
 // ==================================================
 // BLOCK 4 – TS011F SMART-PLUG – AKTUALISIERUNG
 // ==================================================
